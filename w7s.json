@@ -1,0 +1,11 @@
+{
+  "bindings": {
+    "kv": ["STATE"]
+  },
+  "schedules": [
+    {
+      "cron": "* * * * *",
+      "path": "/_w7s/schedules/tick"
+    }
+  ]
+}

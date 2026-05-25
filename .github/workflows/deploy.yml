@@ -1,0 +1,72 @@
+name: Deploy
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy to W7S
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Deploy
+        uses: w7s-io/w7s-cloud@v1
+        with:
+          token: ${{ github.token }}
+
+      - name: Smoke test schedule
+        run: |
+          set -euo pipefail
+          base="https://w7s-io.w7s.cloud/example-schedules"
+          threshold="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+
+          for attempt in {1..12}; do
+            if curl -fsS "$base/health"; then
+              break
+            fi
+            sleep 5
+          done
+
+          for attempt in {1..48}; do
+            body="$(curl -fsS "$base/last")"
+            echo "$body"
+            if BODY="$body" THRESHOLD="$threshold" node - <<'NODE'
+          const body = JSON.parse(process.env.BODY);
+          if (body.service !== "example-schedules") {
+            throw new Error(`Unexpected service: ${body.service}`);
+          }
+          const last = body.last;
+          if (!last) process.exit(1);
+          const receivedAt = Date.parse(last.receivedAt);
+          if (!Number.isFinite(receivedAt) || receivedAt < Date.parse(process.env.THRESHOLD)) {
+            process.exit(1);
+          }
+          if (last.job?.schedule !== "* * * * *") {
+            throw new Error(`Unexpected schedule: ${last.job?.schedule}`);
+          }
+          if (last.job?.repository !== "w7s-io/example-schedules") {
+            throw new Error(`Unexpected repository: ${last.job?.repository}`);
+          }
+          if (last.job?.environment !== "production") {
+            throw new Error(`Unexpected environment: ${last.job?.environment}`);
+          }
+          if (last.headers?.schedule !== "1") {
+            throw new Error("Missing schedule dispatch header.");
+          }
+          NODE
+            then
+              exit 0
+            fi
+            sleep 5
+          done
+
+          curl -fsS "$base/last"
+          exit 1
