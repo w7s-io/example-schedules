@@ -39,7 +39,7 @@ The consumer stores the latest scheduled payload and W7S schedule headers in the
 This repo deploys on every push with:
 
 ```yaml
-- uses: w7s-io/w7s-cloud@v1
+- uses: w7s-io/w7s-deploy@v1
   with:
     token: ${{ github.token }}
 ```
